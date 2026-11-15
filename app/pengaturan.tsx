@@ -3,6 +3,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { hapusContoh, isiContoh, jumlahContoh } from '../src/db/contoh';
 import { hapusSemuaData } from '../src/db/reset';
 import { FILTER_KOSONG, useFilter } from '../src/filter';
 import { useKunci } from '../src/kunci';
@@ -22,11 +23,14 @@ export default function Pengaturan() {
   const db = useSQLiteContext();
   const router = useRouter();
   const [jumlahEntri, setJumlahEntri] = useState(0);
+  const [nContoh, setNContoh] = useState(0);
   const [foto, setFoto] = useState({ jumlah: 0, byte: 0 });
+  const [sibuk, setSibuk] = useState(false);
 
   const muat = useCallback(async () => {
     const r = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM entri');
     setJumlahEntri(r?.n ?? 0);
+    setNContoh(await jumlahContoh(db));
     setFoto(ukuranFoto());
   }, [db]);
 
@@ -46,6 +50,47 @@ export default function Pengaturan() {
           : 'Ponsel ini belum punya biometrik atau PIN, pola, atau sandi layar. Atur dulu di pengaturan ponsel.'
       );
     }
+  }
+
+  function isi(jumlah: number) {
+    Alert.alert(
+      `Isi ${jumlah} entri contoh?`,
+      nContoh > 0
+        ? `Data contoh yang sudah ada (${nContoh} entri) akan diganti. Entri aslimu tidak disentuh.`
+        : 'Entri aslimu tidak disentuh. Data contoh bisa dihapus kapan saja.',
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Isi',
+          onPress: async () => {
+            setSibuk(true);
+            try {
+              await isiContoh(db, jumlah);
+              setFilter(FILTER_KOSONG);
+              await muat();
+            } catch {
+              Alert.alert('Gagal', 'Data contoh tidak bisa diisi. Coba lagi.');
+            }
+            setSibuk(false);
+          },
+        },
+      ]
+    );
+  }
+
+  function hapusDataContoh() {
+    Alert.alert('Hapus data contoh?', `${nContoh} entri contoh akan dihapus. Entri aslimu tetap aman.`, [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus',
+        style: 'destructive',
+        onPress: async () => {
+          await hapusContoh(db);
+          setFilter(FILTER_KOSONG);
+          await muat();
+        },
+      },
+    ]);
   }
 
   function hapusSemua() {
@@ -73,7 +118,7 @@ export default function Pengaturan() {
 
   return (
     <ScrollView style={{ backgroundColor: warna.latar }} contentContainerStyle={s.isi}>
-      <Text style={[s.judul, { color: warna.teks }]}>Tampilan</Text>
+      <Text style={[s.judul, { color: warna.teks, marginTop: 0 }]}>Tampilan</Text>
       <View style={[s.segmen, { borderColor: warna.garis, backgroundColor: warna.kartu }]}>
         {OPSI.map((o) => {
           const dipilih = pilihan === o.nilai;
@@ -130,6 +175,35 @@ export default function Pengaturan() {
         </Text>
       </View>
 
+      <Text style={[s.judul, { color: warna.teks }]}>Data contoh (untuk demo dan pengujian)</Text>
+      <View style={kartu}>
+        <Text style={{ color: warna.teksRedup, fontSize: 12 }}>
+          {nContoh > 0 ? `${nContoh} entri contoh sedang terisi.` : 'Belum ada data contoh.'} Entri asli tidak ikut
+          terhapus.
+        </Text>
+        <View style={s.baris}>
+          <Pressable
+            disabled={sibuk}
+            onPress={() => isi(20)}
+            style={[s.tombolKecil, { borderColor: warna.aksen, opacity: sibuk ? 0.5 : 1 }]}
+          >
+            <Text style={{ color: warna.aksen, fontWeight: '700' }}>Isi 20 entri</Text>
+          </Pressable>
+          <Pressable
+            disabled={sibuk}
+            onPress={() => isi(100)}
+            style={[s.tombolKecil, { borderColor: warna.aksen, opacity: sibuk ? 0.5 : 1 }]}
+          >
+            <Text style={{ color: warna.aksen, fontWeight: '700' }}>Isi 100 entri</Text>
+          </Pressable>
+        </View>
+        {nContoh > 0 && (
+          <Pressable onPress={hapusDataContoh} disabled={sibuk}>
+            <Text style={{ color: '#C0392B', fontWeight: '600' }}>Hapus data contoh</Text>
+          </Pressable>
+        )}
+      </View>
+
       <Pressable onPress={hapusSemua} style={[s.hapus, { borderColor: '#C0392B' }]}>
         <Text style={{ color: '#C0392B', fontWeight: '700' }}>Hapus semua data</Text>
       </Pressable>
@@ -157,5 +231,6 @@ const s = StyleSheet.create({
   kartu: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 },
   baris: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   garisAtas: { borderTopWidth: 1, paddingTop: 12, marginTop: 6 },
+  tombolKecil: { flex: 1, borderWidth: 1.5, borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
   hapus: { borderWidth: 1.5, borderRadius: 12, paddingVertical: 12, alignItems: 'center', marginTop: 16 },
 });
