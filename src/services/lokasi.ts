@@ -5,7 +5,6 @@ export type Titik = { latitude: number; longitude: number };
 export type Tempat = { nama_tempat: string; kota: string };
 export type HasilPosisi = { titik: Titik | null; ditolak: boolean };
 
-
 export const USER_AGENT = 'Jejaka/1.0 (tugas kuliah PBP; dwiasehsetiyani@gmail.com)';
 
 function kunci(t: Titik) {
@@ -116,4 +115,44 @@ export async function isiTempat(db: SQLiteDatabase, t: Titik, online: boolean): 
     );
   }
   return hasil;
+}
+
+export type HasilCari = {
+  nama: string;
+  kota: string;
+  alamat: string;
+  latitude: number;
+  longitude: number;
+};
+
+// Cari tempat dari nama lewat Nominatim. Null = gagal (misalnya offline), [] = tidak ditemukan.
+export async function cariTempat(q: string): Promise<HasilCari[] | null> {
+  const tunggu = terakhirNominatim + 1100 - Date.now();
+  if (tunggu > 0) await new Promise((r) => setTimeout(r, tunggu));
+  terakhirNominatim = Date.now();
+
+  const kontrol = new AbortController();
+  const timer = setTimeout(() => kontrol.abort(), 8000);
+  try {
+    const url =
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&accept-language=id` +
+      `&q=${encodeURIComponent(q)}`;
+    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: kontrol.signal });
+    if (!res.ok) return null;
+    const j = await res.json();
+    return (j as any[]).map((x) => {
+      const a = x.address ?? {};
+      return {
+        nama: x.name || String(x.display_name).split(',')[0],
+        kota: a.city ?? a.town ?? a.county ?? a.state ?? '',
+        alamat: String(x.display_name),
+        latitude: Number(x.lat),
+        longitude: Number(x.lon),
+      };
+    });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }

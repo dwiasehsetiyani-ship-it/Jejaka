@@ -1,22 +1,28 @@
 import NetInfo from '@react-native-community/netinfo';
-import { Stack } from 'expo-router';
+import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { AuthProvider, useAuth } from '../src/auth/AuthContext';
+import LayarKunci from '../src/components/LayarKunci';
 import Splash from '../src/components/Splash';
 import { isiCuacaTertunda } from '../src/db/entri';
 import { migrasi } from '../src/db/skema';
 import { FilterProvider } from '../src/filter';
+import { KunciProvider } from '../src/kunci';
 import { TemaProvider, useTema } from '../src/theme/tema';
 
-function Isi() {
-  const { warna, gelap } = useTema();
+const DB_TAMU = 'jejaka-tamu.db';
+
+// Isi cuaca yang masih "menunggu" setiap kali koneksi tersedia (hanya untuk akun yang sedang masuk).
+function PengisiCuaca() {
   const db = useSQLiteContext();
-  const [splash, setSplash] = useState(true);
+  const { user } = useAuth();
   const jalan = useRef(false);
 
-  // Isi cuaca yang masih "menunggu" setiap kali koneksi tersedia.
   useEffect(() => {
+    if (!user) return;
     const berhenti = NetInfo.addEventListener((state) => {
       if (!state.isConnected || state.isInternetReachable === false) return;
       if (jalan.current) return;
@@ -28,16 +34,30 @@ function Isi() {
         });
     });
     return berhenti;
-  }, [db]);
+  }, [db, user]);
 
-  if (splash) {
-    return (
-      <>
-        <StatusBar style="light" />
-        <Splash onSelesai={() => setSplash(false)} />
-      </>
-    );
-  }
+  return null;
+}
+
+function Isi() {
+  const { warna, gelap } = useTema();
+  const { user } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+  const navState = useRootNavigationState();
+
+  // Gerbang login: belum masuk -> /login, sudah masuk -> keluar dari halaman login/daftar.
+  useEffect(() => {
+    if (!navState?.key) return;
+    const pertama = segments[0] as string | undefined;
+    const diHalamanAuth = pertama === 'login' || pertama === 'daftar';
+
+    if (!user && !diHalamanAuth) {
+      router.replace('/login');
+    } else if (user && diHalamanAuth) {
+      router.replace('/');
+    }
+  }, [user, segments, navState?.key, router]);
 
   return (
     <>
@@ -49,26 +69,66 @@ function Isi() {
           contentStyle: { backgroundColor: warna.latar },
         }}
       >
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="daftar" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="tambah" options={{ title: 'Tambah Entri' }} />
-                <Stack.Screen name="tambah-wishlist" options={{ title: 'Tambah Tempat Tujuan' }} />
+        <Stack.Screen name="tambah-wishlist" options={{ title: 'Tambah Tempat Tujuan' }} />
         <Stack.Screen name="entri/[id]/index" options={{ title: 'Detail Entri' }} />
         <Stack.Screen name="entri/[id]/ubah" options={{ title: 'Ubah Entri' }} />
         <Stack.Screen name="pengaturan" options={{ title: 'Pengaturan' }} />
-                <Stack.Screen name="ekspor" options={{ title: 'Ekspor ke PDF' }} />
+        <Stack.Screen name="ekspor" options={{ title: 'Ekspor ke PDF' }} />
       </Stack>
+    </>
+  );
+}
+
+function Akar() {
+  const { warna } = useTema();
+  const { user, loading } = useAuth();
+  const [splash, setSplash] = useState(true);
+
+  if (splash) {
+    return (
+      <>
+        <StatusBar style="light" />
+        <Splash onSelesai={() => setSplash(false)} />
+      </>
+    );
+  }
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: warna.latar }}>
+        <ActivityIndicator color={warna.aksen} />
+      </View>
+    );
+  }
+
+  // Satu file database per akun. `key` memastikan koneksi lama ditutup dan filter direset saat ganti akun.
+  const namaDb = user ? user.dbNama : DB_TAMU;
+
+  return (
+    <>
+      <SQLiteProvider key={namaDb} databaseName={namaDb} onInit={migrasi}>
+        <FilterProvider>
+          <PengisiCuaca />
+          <Isi />
+        </FilterProvider>
+      </SQLiteProvider>
+      <LayarKunci />
     </>
   );
 }
 
 export default function RootLayout() {
   return (
-    <SQLiteProvider databaseName="jejaka.db" onInit={migrasi}>
+    <AuthProvider>
       <TemaProvider>
-        <FilterProvider>
-          <Isi />
-        </FilterProvider>
+        <KunciProvider>
+          <Akar />
+        </KunciProvider>
       </TemaProvider>
-    </SQLiteProvider>
+    </AuthProvider>
   );
 }

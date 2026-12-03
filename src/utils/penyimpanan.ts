@@ -1,16 +1,20 @@
-import { Directory, File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
+import type { SQLiteDatabase } from 'expo-sqlite';
 
-export function ukuranFoto(): { jumlah: number; byte: number } {
+// Hanya menghitung foto yang tercatat di database akun yang sedang aktif.
+export async function ukuranFoto(db: SQLiteDatabase): Promise<{ jumlah: number; byte: number }> {
   try {
-    const dir = new Directory(Paths.document, 'foto');
-    if (!dir.exists) return { jumlah: 0, byte: 0 };
+    const baris = await db.getAllAsync<{ path_berkas: string }>('SELECT path_berkas FROM foto');
     let byte = 0;
     let jumlah = 0;
-    for (const x of dir.list()) {
-      if (x instanceof File) {
-        byte += x.size ?? 0;
-        jumlah++;
-      }
+    for (const b of baris) {
+      try {
+        const f = new File(b.path_berkas);
+        if (f.exists) {
+          byte += f.size ?? 0;
+          jumlah++;
+        }
+      } catch {}
     }
     return { jumlah, byte };
   } catch {
@@ -18,9 +22,12 @@ export function ukuranFoto(): { jumlah: number; byte: number } {
   }
 }
 
-export function hapusSemuaFoto() {
-  try {
-    const dir = new Directory(Paths.document, 'foto');
-    if (dir.exists) dir.delete();
-  } catch {}
+// Menghapus hanya berkas yang disebut, bukan seluruh folder foto.
+export function hapusBerkasFoto(daftarPath: string[]) {
+  for (const p of daftarPath) {
+    try {
+      const f = new File(p);
+      if (f.exists) f.delete();
+    } catch {}
+  }
 }

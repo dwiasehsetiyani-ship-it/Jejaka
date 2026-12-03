@@ -1,4 +1,4 @@
-import * as Print from 'expo-print';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
@@ -7,7 +7,7 @@ import { cariEntri } from '../src/db/cari';
 import type { EntriRingkas } from '../src/db/entri';
 import { DAFTAR_KATEGORI, Kategori } from '../src/db/tipe';
 import { useTema } from '../src/theme/tema';
-import { buatHtml, OpsiPdf } from '../src/utils/pdf';
+import { buatPdf, OpsiPdf } from '../src/utils/pdf';
 
 const TGL = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -32,6 +32,23 @@ function hariLalu(n: number) {
   return fmt(d);
 }
 
+// Batalkan kalau satu langkah macet terlalu lama.
+function batasWaktu<T>(janji: Promise<T>, nama: string, ms = 60000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Langkah "${nama}" tidak selesai dalam ${ms / 1000} detik.`)), ms);
+    janji.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      }
+    );
+  });
+}
+
 export default function Ekspor() {
   const { warna } = useTema();
   const db = useSQLiteContext();
@@ -41,6 +58,7 @@ export default function Ekspor() {
   const [opsi, setOpsi] = useState<OpsiPdf>({ foto: true, cuaca: true, catatan: true, wiki: false });
   const [jumlah, setJumlah] = useState(0);
   const [sibuk, setSibuk] = useState(false);
+  const [tahap, setTahap] = useState('');
 
   const a = baca(mulai, false);
   const b = baca(akhir, true);
@@ -71,40 +89,74 @@ export default function Ekspor() {
     setAkhir(k);
   }
 
-  function konfirmasi() {
+  function konfirmasi(mode: 'folder' | 'bagikan') {
     Alert.alert(
-      'Sebelum dibagikan',
-      'PDF memuat foto, nama tempat, kota, tanggal, dan catatan. Koordinat tidak disertakan. Bagikan hanya ke orang yang kamu percaya.',
+      mode === 'folder' ? 'Sebelum disimpan' : 'Sebelum dibagikan',
+      'PDF memuat foto, nama tempat, kota, tanggal, dan catatan. Koordinat tidak disertakan.' +
+        (mode === 'folder' ? ' Setelah ini kamu diminta memilih folder tujuan, misalnya Documents.' : ' Bagikan hanya ke orang yang kamu percaya.'),
       [
         { text: 'Batal', style: 'cancel' },
-        { text: 'Buat PDF', onPress: proses },
+        { text: 'Lanjut', onPress: () => proses(mode) },
       ]
     );
   }
 
-  async function proses() {
+  async function proses(mode: 'folder' | 'bagikan') {
     setSibuk(true);
+    let langkah = 'mengambil entri';
+    setTahap(langkah);
     try {
-      const daftar = await ambilDaftar();
+      const daftar = await batasWaktu(ambilDaftar(), langkah);
       const rentang =
         !mulai.trim() && !akhir.trim()
           ? 'Semua tanggal'
           : `${mulai.trim() || 'awal'} sampai ${akhir.trim() || 'sekarang'}`;
-      const html = await buatHtml(db, daftar, opsi, rentang);
-      const { uri } = await Print.printToFileAsync({ html });
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, {
-          mimeType: 'application/pdf',
-          dialogTitle: 'Bagikan jurnal',
-          UTI: 'com.adobe.pdf',
-        });
+
+      langkah = 'menyusun PDF';
+      setTahap(langkah);
+      const bytes = await batasWaktu(buatPdf(db, daftar, opsi, rentang), langkah, 120000);
+      const nama = `Jurnal_Jejaka_${fmt(new Date())}.pdf`;
+
+      if (mode === 'folder') {
+        langkah = 'memilih folder';
+        setTahap(langkah);
+        let folder: Directory | undefined;
+        try {
+          folder = await Directory.pickDirectoryAsync();
+        } catch (e: any) {
+          if (/cancel|batal|dismiss|abort/i.test(String(e?.message ?? e))) return;
+          throw e;
+        }
+        if (!folder) return;
+
+        langkah = 'menyimpan file';
+        setTahap(langkah);
+        const berkas = folder.createFile(nama, 'application/pdf');
+        berkas.write(bytes);
+        Alert.alert('PDF tersimpan', `File ${nama} sudah disimpan di folder yang kamu pilih (${daftar.length} entri).`);
       } else {
-        Alert.alert('PDF dibuat', 'Menu berbagi tidak tersedia di perangkat ini.');
+        langkah = 'menyiapkan file';
+        setTahap(langkah);
+        const berkas = new File(Paths.cache, nama);
+        if (berkas.exists) berkas.delete();
+        berkas.create();
+        berkas.write(bytes);
+
+        langkah = 'membuka menu berbagi';
+        setTahap(langkah);
+        if (!(await Sharing.isAvailableAsync())) throw new Error('Menu berbagi tidak tersedia di perangkat ini.');
+        await batasWaktu(
+          Sharing.shareAsync(berkas.uri, { mimeType: 'application/pdf', dialogTitle: 'Bagikan jurnal', UTI: 'com.adobe.pdf' }),
+          langkah,
+          120000
+        );
       }
-    } catch {
-      Alert.alert('Gagal membuat PDF', 'Terjadi masalah saat membuat PDF. Coba lagi, atau kurangi jumlah entri.');
+    } catch (e: any) {
+      Alert.alert('Gagal membuat PDF', `Langkah: ${langkah}\n${e?.message ?? String(e)}`);
+    } finally {
+      setTahap('');
+      setSibuk(false);
     }
-    setSibuk(false);
   }
 
   const input = [s.input, { backgroundColor: warna.kartu, borderColor: warna.garis, color: warna.teks }];
@@ -133,6 +185,8 @@ export default function Ekspor() {
       />
     </View>
   );
+
+  const mati = sibuk || !valid || jumlah === 0;
 
   return (
     <ScrollView style={{ backgroundColor: warna.latar }} contentContainerStyle={s.isi} keyboardShouldPersistTaps="handled">
@@ -188,16 +242,26 @@ export default function Ekspor() {
         <Text style={{ color: warna.teks, fontWeight: '700' }}>{jumlah} entri akan diekspor</Text>
       </View>
 
+      {sibuk && (
+        <View style={[s.barisTahap, { marginTop: 16, justifyContent: 'center' }]}>
+          <ActivityIndicator color={warna.aksen} />
+          <Text style={{ color: warna.teksRedup }}>{tahap}...</Text>
+        </View>
+      )}
+
       <Pressable
-        disabled={sibuk || !valid || jumlah === 0}
-        onPress={konfirmasi}
-        style={[s.tombol, { backgroundColor: warna.aksen, opacity: sibuk || !valid || jumlah === 0 ? 0.5 : 1 }]}
+        disabled={mati}
+        onPress={() => konfirmasi('folder')}
+        style={[s.tombol, { backgroundColor: warna.aksen, opacity: mati ? 0.5 : 1 }]}
       >
-        {sibuk ? (
-          <ActivityIndicator color="#FFFFFF" />
-        ) : (
-          <Text style={s.teksTombol}>Buat dan Bagikan PDF</Text>
-        )}
+        <Text style={s.teksTombol}>Simpan PDF ke Folder</Text>
+      </Pressable>
+      <Pressable
+        disabled={mati}
+        onPress={() => konfirmasi('bagikan')}
+        style={[s.tombol, s.tombolGaris, { borderColor: warna.aksen, opacity: mati ? 0.5 : 1 }]}
+      >
+        <Text style={[s.teksTombol, { color: warna.aksen }]}>Bagikan PDF</Text>
       </Pressable>
     </ScrollView>
   );
@@ -213,6 +277,8 @@ const s = StyleSheet.create({
   panel: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 4 },
   barisSwitch: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
   ringkas: { borderWidth: 1, borderRadius: 12, padding: 14, marginTop: 20, alignItems: 'center' },
-  tombol: { marginTop: 16, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
+  barisTahap: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  tombol: { marginTop: 12, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
+  tombolGaris: { borderWidth: 1.5 },
   teksTombol: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
 });

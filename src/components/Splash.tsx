@@ -32,7 +32,7 @@ export default function Splash({ onSelesai }: Props) {
           <Ionicons name="location" size={56} color="#FFFFFF" />
         </View>
         <Text style={s.nama}>Jejaka</Text>
-        <Text style={s.tagline}>Jurnal perjalananmu, terisi sendiri</Text>
+        <Text style={s.tagline}>Jurnal perjalananmu, tersusun rapi</Text>
       </Animated.View>
     </Animated.View>
   );

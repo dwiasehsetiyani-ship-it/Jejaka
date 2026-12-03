@@ -53,7 +53,8 @@
         {
           "faceIDPermission": "Jejaka memakai Face ID untuk membuka jurnal yang terkunci."
         }
-      ]
+      ],
+      "expo-secure-store"
     ]
   }
 }
