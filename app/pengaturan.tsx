@@ -147,6 +147,10 @@ export default function Pengaturan() {
         <View style={kartu}>
           <Text style={{ color: warna.teks, fontWeight: '700' }}>{user?.nama}</Text>
           <Text style={{ color: warna.teksRedup, fontSize: 12 }}>{user?.email}</Text>
+                    <Pressable onPress={() => router.push('/ubah-password')} style={[s.baris, s.garisAtas, { borderColor: warna.garis }]}>
+            <Text style={{ color: warna.aksen, fontWeight: '700', flex: 1 }}>Ubah password</Text>
+            <Ionicons name="chevron-forward" size={18} color={warna.aksen} />
+          </Pressable>
           <Pressable onPress={keluar} style={[s.baris, s.garisAtas, { borderColor: warna.garis }]}>
             <Text style={{ color: MERAH, fontWeight: '700', flex: 1 }}>Keluar</Text>
             <Ionicons name="log-out-outline" size={18} color={MERAH} />

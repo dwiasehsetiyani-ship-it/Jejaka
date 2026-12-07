@@ -1,6 +1,6 @@
-export type Kategori = 'alam' | 'kuliner' | 'budaya' | 'religi' | 'belanja';
+export type Kategori = 'alam' | 'kuliner' | 'budaya' | 'religi' | 'belanja' | 'lainnya';
 
-export const DAFTAR_KATEGORI: Kategori[] = ['alam', 'kuliner', 'budaya', 'religi', 'belanja'];
+export const DAFTAR_KATEGORI: Kategori[] = ['alam', 'kuliner', 'budaya', 'religi', 'belanja', 'lainnya'];
 
 export type Entri = {
   id: string;

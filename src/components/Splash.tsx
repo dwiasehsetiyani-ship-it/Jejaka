@@ -15,7 +15,14 @@ export default function Splash({ onSelesai }: Props) {
         Animated.timing(muncul, { toValue: 1, duration: 600, useNativeDriver: true }),
         Animated.timing(skala, {
           toValue: 1,
-          duration: 600,
+          
+
+
+
+
+
+
+          
           easing: Easing.out(Easing.back(1.5)),
           useNativeDriver: true,
         }),

@@ -46,11 +46,11 @@ function Isi() {
   const router = useRouter();
   const navState = useRootNavigationState();
 
-  // Gerbang login: belum masuk -> /login, sudah masuk -> keluar dari halaman login/daftar.
+  // Gerbang login: belum masuk -> /login, sudah masuk -> keluar dari halaman login/daftar/lupa password.
   useEffect(() => {
     if (!navState?.key) return;
     const pertama = segments[0] as string | undefined;
-    const diHalamanAuth = pertama === 'login' || pertama === 'daftar';
+    const diHalamanAuth = pertama === 'login' || pertama === 'daftar' || pertama === 'lupa-password';
 
     if (!user && !diHalamanAuth) {
       router.replace('/login');
@@ -71,12 +71,14 @@ function Isi() {
       >
         <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="daftar" options={{ headerShown: false }} />
+        <Stack.Screen name="lupa-password" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="tambah" options={{ title: 'Tambah Entri' }} />
         <Stack.Screen name="tambah-wishlist" options={{ title: 'Tambah Tempat Tujuan' }} />
         <Stack.Screen name="entri/[id]/index" options={{ title: 'Detail Entri' }} />
         <Stack.Screen name="entri/[id]/ubah" options={{ title: 'Ubah Entri' }} />
         <Stack.Screen name="pengaturan" options={{ title: 'Pengaturan' }} />
+        <Stack.Screen name="ubah-password" options={{ title: 'Ubah Password' }} />
         <Stack.Screen name="ekspor" options={{ title: 'Ekspor ke PDF' }} />
       </Stack>
     </>
