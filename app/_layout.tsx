@@ -12,6 +12,7 @@ import { migrasi } from '../src/db/skema';
 import { FilterProvider } from '../src/filter';
 import { KunciProvider } from '../src/kunci';
 import { TemaProvider, useTema } from '../src/theme/tema';
+        
 
 const DB_TAMU = 'jejaka-tamu.db';
 
@@ -46,11 +47,11 @@ function Isi() {
   const router = useRouter();
   const navState = useRootNavigationState();
 
-  // Gerbang login: belum masuk -> /login, sudah masuk -> keluar dari halaman login/daftar/lupa password.
+  // Gerbang login: belum masuk -> /login, sudah masuk -> keluar dari halaman login/daftar.
   useEffect(() => {
     if (!navState?.key) return;
     const pertama = segments[0] as string | undefined;
-    const diHalamanAuth = pertama === 'login' || pertama === 'daftar' || pertama === 'lupa-password';
+    const diHalamanAuth = pertama === 'login' || pertama === 'daftar';
 
     if (!user && !diHalamanAuth) {
       router.replace('/login');
@@ -71,7 +72,6 @@ function Isi() {
       >
         <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="daftar" options={{ headerShown: false }} />
-        <Stack.Screen name="lupa-password" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="tambah" options={{ title: 'Tambah Entri' }} />
         <Stack.Screen name="tambah-wishlist" options={{ title: 'Tambah Tempat Tujuan' }} />

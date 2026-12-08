@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useNetInfo } from '@react-native-community/netinfo';
+import { Directory, File } from 'expo-file-system';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Linking,
@@ -20,6 +22,7 @@ import type { Entri, Foto } from '../../../src/db/tipe';
 import { simpanWiki } from '../../../src/db/wiki';
 import { cariWikipedia } from '../../../src/services/wikipedia';
 import { useTema } from '../../../src/theme/tema';
+import { dariBase64 } from '../../../src/utils/base64';
 
 export default function DetailEntri() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -33,6 +36,8 @@ export default function DetailEntri() {
   const [entri, setEntri] = useState<Entri | null>(null);
   const [foto, setFoto] = useState<Foto[]>([]);
   const [selesaiMuat, setSelesaiMuat] = useState(false);
+  const [menyimpanFoto, setMenyimpanFoto] = useState(false);
+  const [indeks, setIndeks] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
@@ -92,6 +97,38 @@ export default function DetailEntri() {
     setEntri({ ...entri, wiki_judul: '', wiki_ringkasan: '' });
   }
 
+  // Simpan satu foto (yang sedang tampil) ke folder yang dipilih pengguna.
+  async function simpanFotoIni() {
+    if (foto.length === 0 || menyimpanFoto) return;
+    const nomor = Math.min(indeks, foto.length - 1);
+    const f = foto[nomor];
+    setMenyimpanFoto(true);
+    let langkah = 'memilih folder';
+    try {
+      let folder: Directory | undefined;
+      try {
+        folder = await Directory.pickDirectoryAsync();
+      } catch (e: any) {
+        // Pengguna menutup pemilih folder: bukan error.
+        if (/cancel|batal|dismiss|abort/i.test(String(e?.message ?? e))) return;
+        throw e;
+      }
+      if (!folder) return;
+
+      langkah = 'menyimpan foto';
+      const bersih =
+        (entri?.nama_tempat ?? 'foto').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30) || 'foto';
+      const b64 = await new File(f.path_berkas).base64();
+      const berkas = folder.createFile(`Jejaka_${bersih}_${nomor + 1}.jpg`, 'image/jpeg');
+      berkas.write(dariBase64(b64));
+      Alert.alert('Foto tersimpan', `Foto ${nomor + 1} dari ${foto.length} sudah disimpan di folder yang kamu pilih.`);
+    } catch (e: any) {
+      Alert.alert('Foto tidak bisa disimpan', `Langkah: ${langkah}\n${e?.message ?? String(e)}`);
+    } finally {
+      setMenyimpanFoto(false);
+    }
+  }
+
   if (!entri) {
     return (
       <View style={[s.tengah, { backgroundColor: warna.latar }]}>
@@ -110,15 +147,37 @@ export default function DetailEntri() {
   const cuacaTerisi = entri.status_cuaca === 'terisi' && entri.suhu !== null;
   const punyaLokasi = entri.latitude !== null && entri.longitude !== null;
   const adaWiki = !!entri.wiki_judul && !!entri.wiki_ringkasan;
+  const nomorTampil = Math.min(indeks, Math.max(foto.length - 1, 0)) + 1;
 
   return (
     <ScrollView style={{ backgroundColor: warna.latar }} contentContainerStyle={{ paddingBottom: 40 }}>
       {foto.length > 0 && (
-        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
-          {foto.map((f) => (
-            <Image key={f.id} source={{ uri: f.path_berkas }} style={[s.fotoBesar, { width }]} />
-          ))}
-        </ScrollView>
+        <>
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={(e) => setIndeks(Math.round(e.nativeEvent.contentOffset.x / width))}
+          >
+            {foto.map((f) => (
+              <Image key={f.id} source={{ uri: f.path_berkas }} style={[s.fotoBesar, { width }]} />
+            ))}
+          </ScrollView>
+          <Pressable
+            disabled={menyimpanFoto}
+            onPress={simpanFotoIni}
+            style={[s.simpanFoto, { backgroundColor: warna.kartu, borderColor: warna.garis, opacity: menyimpanFoto ? 0.6 : 1 }]}
+          >
+            {menyimpanFoto ? (
+              <ActivityIndicator size="small" color={warna.aksen} />
+            ) : (
+              <Ionicons name="download-outline" size={18} color={warna.aksen} />
+            )}
+            <Text style={{ color: warna.aksen, fontWeight: '700' }}>
+              {menyimpanFoto ? 'Menyimpan foto...' : `Simpan foto ini (${nomorTampil}/${foto.length})`}
+            </Text>
+          </Pressable>
+        </>
       )}
       <View style={s.isi}>
         <Text style={[s.nama, { color: warna.teks }]}>{entri.nama_tempat}</Text>
@@ -214,6 +273,14 @@ export default function DetailEntri() {
 const s = StyleSheet.create({
   tengah: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   fotoBesar: { height: 280, resizeMode: 'cover' },
+  simpanFoto: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderBottomWidth: 1,
+    paddingVertical: 10,
+  },
   isi: { padding: 16, gap: 6 },
   nama: { fontSize: 22, fontWeight: '800' },
   baris: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
